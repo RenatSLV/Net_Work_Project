@@ -2,7 +2,6 @@ from rest_framework import serializers
 from django.contrib.auth.models import User
 from core.models import Comment, Follow, Message, Post, Profile
 
-
 # --- Пользователь и профиль ---
 class UserSerializer(serializers.ModelSerializer):
     class Meta:
