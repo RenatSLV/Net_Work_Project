@@ -1,10 +1,17 @@
 import React from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import SideBar from "../components/SideBar";
+import Posts from "../components/Posts";
 
 const Home = () => {
   return (
-    <div className="flex items-center justify-center min-h-screen bg-green-100">
-      <h1 className="text-3xl font-bold">Добро пожаловать в социальную сеть!</h1>
-    </div>
+    <>
+      <div>
+        <SideBar></SideBar>
+        <Posts></Posts>
+      </div>
+
+    </>
   );
 };
 

@@ -6,9 +6,11 @@ const API_URL = 'http://localhost:8000/api';
 // --- Регистрация ---
 export const registerUser = createAsyncThunk(
   'auth/registerUser',
-  async ({ username, email, password }, thunkAPI) => {
+  async ({ first_name, last_name, username, email, password }, thunkAPI) => {
     try {
       const response = await axios.post(`${API_URL}/register/`, {
+        first_name,
+        last_name,
         username,
         email,
         password,
@@ -23,10 +25,10 @@ export const registerUser = createAsyncThunk(
 // --- Логин ---
 export const loginUser = createAsyncThunk(
   'auth/loginUser',
-  async ({ username, password }, thunkAPI) => {
+  async ({ email, password }, thunkAPI) => {
     try {
       const response = await axios.post(`${API_URL}/token/`, {
-        username,
+        email,
         password,
       });
       localStorage.setItem('access', response.data.access);
