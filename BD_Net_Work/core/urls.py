@@ -1,7 +1,10 @@
 from django.urls import path, include
 from core.views import RegisterView
 from rest_framework.routers import DefaultRouter
-from core.views import PostViewSet, CommentViewSet, FollowViewSet, MessageViewSet, ProfileViewSet
+from core.views import (
+    PostViewSet, CommentViewSet, FollowViewSet,
+    MessageViewSet, ProfileViewSet, RequestPasswordResetView,
+    VirifyCodeView, ResetPasswordView,)
 
 router = DefaultRouter()
 router.register(r'profile', ProfileViewSet, basename='profile')
@@ -13,5 +16,8 @@ router.register(r'message', MessageViewSet, basename='message')
 urlpatterns = [
 
     path('register/', RegisterView.as_view(), name='register'),
+    path('request-password-reset/', RequestPasswordResetView.as_view(), name='request-reset'),
+    path('virify-code/', VirifyCodeView.as_view(), name='virify-code'),
+    path('reset-password/', ResetPasswordView.as_view(), name='reset-password'),
     path('', include(router.urls)),
 ]
