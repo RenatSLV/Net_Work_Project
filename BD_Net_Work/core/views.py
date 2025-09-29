@@ -1,27 +1,39 @@
-from django.shortcuts import render, get_object_or_404
-from rest_framework import generics
-from django.contrib.auth.models import User
-from rest_framework.serializers import ModelSerializer
+import random
+from datetime import timedelta
 
-# New
+from django.shortcuts import render, get_object_or_404
+from django.contrib.auth.models import User
+from django.utils.timezone import now
+from django.core.mail import send_mail
+
+from rest_framework import generics
+from rest_framework.permissions import IsAuthenticated, AllowAny
+from rest_framework.serializers import ModelSerializer
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
+from rest_framework.views import APIView
 from rest_framework.response import Response
+
 from core.models import Profile, Post, Comment, Follow, Message
 from core.serializers import (
     ProfileSerializer, PostSerializer, CommentSerializer, 
     FollowSerializer, MessageSerializer
 )
+from core.models import PasswordResetCode
 
 
 class RegisterSerializer(ModelSerializer):
+
+    
     class Meta:
         model = User
-        fields = ['username', 'email', 'password']
+        fields = ['first_name', 'last_name', 'username', 'email', 'password']
         extra_kwargs = {'password': {'write_only': True}}
     
     def create(self, validated_data):
         user = User.objects.create_user(
+            first_name=validated_data['first_name'],    
+            last_name=validated_data['last_name'],    
             username=validated_data['username'],    
             email=validated_data['email'],
             password=validated_data['password']
@@ -30,6 +42,7 @@ class RegisterSerializer(ModelSerializer):
     
 
 class RegisterView(generics.CreateAPIView):
+    permission_classes = [AllowAny]
     queryset = User.objects.all()
     serializer_class = RegisterSerializer
 
@@ -40,12 +53,31 @@ class ProfileViewSet(viewsets.ModelViewSet):
     serializer_class = ProfileSerializer
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
 
-    @action(detail=False, methods=['get'])
+    @action(detail=False, methods=['get'], permission_classes=[IsAuthenticated])
     def me(self, request):
         """Получить свой профиль"""
         profile = request.user.profile
         serializer = self.get_serializer(profile)
         return Response(serializer.data)
+    
+    @action(detail=False, methods=['post'])
+    def create_profile(self, request):
+        """Создания Профеля для пользователя"""
+        serializer = self.get_serializer(data=request.data)
+        if serializer.is_valid():
+            serializer.save(user = request.user)
+            return Response(serializer.data, status=status.HTTP_201_CREATEDT)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    
+    @action(detail=False, methods=['put', 'patch'])
+    def update_profile(self, request):
+        """обновление профеля пользователя"""
+        serializer = self.get_serializer(data=request.data)
+        if serializer.is_valid():
+            serializer.save(user=request.user)
+            return Response(serializer.data, status=status.HTTP_200_OK)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        
 
 # --- Посты ---
 class PostViewSet(viewsets.ModelViewSet):
@@ -153,3 +185,87 @@ class MessageViewSet(viewsets.ModelViewSet):
         messages = Message.objects.filter(sender=request.user)
         serializer = self.get_serializer(messages, many=True)
         return Response(serializer.data)
+    
+    
+class RequestPasswordResetView(APIView):
+    def post(self, request):
+        email = request.data.get('email')
+        try:
+            user = User.objects.get(email=email)
+        except User.DoesNotExist:
+            return Response({'error': 'Пользователя с таким Email нет'}, status=status.HTTP_404_NOT_FOUND)
+        
+        code = str(random.randint(100000, 999999))
+        PasswordResetCode.objects.create(
+            user=user,
+            code=code,
+            expires_at=now() + timedelta(minutes=10)
+        )
+        
+        send_mail(
+            subject="🔐 Восстановление пароля — NAME",
+            message=(
+                f"Здравствуйте, {user.first_name or user.username}!\n\n"
+                f"Вы запросили восстановление пароля для своей учетной записи в NAME.\n\n"
+                f"Ваш код для восстановления: {code}\n\n"
+                f"⚠️ Код действителен в течение 10 минут.\n"
+                f"Если вы не запрашивали восстановление пароля, просто проигнорируйте это письмо.\n\n"
+                f"С уважением,\n"
+                f"Команда NAME"
+            ),
+            from_email="NAME@mail.com",
+            recipient_list=[email]
+        )
+        
+        return Response({'message': "Сообщение отправлено"})
+
+    
+    
+class VirifyCodeView(APIView):
+    def post (self, request):
+        email = request.data.get('email')
+        code = request.data.get('code')
+        
+        try:
+            user = User.objects.get(email=email)
+            reset_code = PasswordResetCode.objects.filter(user=user, code=code).last()
+            
+            if not reset_code or reset_code.expires_at < now():
+                return Response({'error': 'Код неверный или уже не действительный'}, status=status.HTTP_400_BAD_REQUEST)
+            
+            return Response({'message': "Код верный"})
+        
+        except User.DoesNotExist:
+            return Response({"error": 'Пользователь не найден с таким Email'}, status=status.HTTP_404_NOT_FOUND)
+        
+        
+class ResetPasswordView(APIView):
+    def post(self, request):
+        email = request.data.get('email')
+        code = request.data.get('code')
+        new_password = request.data.get('new_password')
+        
+        try: 
+            user = User.objects.get(email=email)
+        except User.DoesNotExist:
+            return Response({'error': "Пользователь не найден с таким Email"}, status=status.HTTP_404_NOT_FOUND)
+        
+        try:
+            reset_code = PasswordResetCode.objects.get(user=user, code=code)
+        except PasswordResetCode.DoesNotExist:
+            return Response({'error': "Код не валидный"}, status=status.HTTP_400_BAD_REQUEST)
+        
+        if reset_code.expires_at < now():
+            return Response({'error': 'Код уже не действителен'}, status=status.HTTP_400_BAD_REQUEST)
+        
+        if len(new_password) < 6:
+            return Response({'error': "Пароль должен быть больше 6 символов"})
+        
+        user.set_password(new_password)
+        user.save()
+        
+        reset_code.delete()
+        
+        return Response({'message': "пароль успешно  изминен"})
+    
+ 
