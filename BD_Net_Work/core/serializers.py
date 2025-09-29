@@ -14,7 +14,7 @@ class ProfileSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Profile
-        fields = ['id', 'user', 'avatar', 'bio', 'location', 'birthday', 'accepted_privacy_policy']
+        fields = ['id', 'user', 'avatar', 'bio', 'location', 'birthday', 'accepted_privacy_policy', 'is_filled']
 
 
 # --- Посты ---
