@@ -4,23 +4,19 @@ from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 class LoginSerializer(TokenObtainPairSerializer):
+    username_field = User.EMAIL_FIELD
     def validate(self, attrs):
-        username_or_email = attrs.get("username")  # ⚡️ используем стандартное поле
+        email = attrs.get("email")
         password = attrs.get("password")
 
-        # Пробуем как username
-        user = authenticate(username=username_or_email, password=password)
-
-        # Если не найден — пробуем как email
-        if user is None:
-            try:
-                u = User.objects.get(email__iexact=username_or_email)
-                user = authenticate(username=u.username, password=password)
-            except User.DoesNotExist:
-                user = None
+        try:
+            u = User.objects.get(email__iexact=email)
+            user = authenticate(username=u.username, password=password)
+        except User.DoesNotExist:
+            user = None
 
         if user is None:
-            raise serializers.ValidationError({"detail": "Неверные данные для входа"})
+            raise serializers.ValidationError({"error": "Неверные данные для входа"})
 
         refresh = self.get_token(user)
         data = {
