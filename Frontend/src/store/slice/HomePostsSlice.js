@@ -1,16 +1,12 @@
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
-import axios from "axios";
-import { act } from "react";
+import axiosInstance from '../auth/axiosInstance.js';
 
 // -- получить Все Posts --
-
-const API_URL = 'http://127.0.0.1:8000';
-
 export const fetchPosts = createAsyncThunk(
     'posts/fetchPosts',
     async (_, ThunkAPI) => {
         try {
-            const response = await axios.get(`${API_URL}/post/`);
+            const response = await axiosInstance.get(`/post/`);
             return response.data;
         } catch (err) {
             return ThunkAPI.rejectWithValue(err.response?.data || 'Ошибка загрузки постов');
@@ -23,12 +19,8 @@ export const likePost = createAsyncThunk(
     'posts/likePost',
     async (postId, ThunkAPI) => {
         try {
-            const token = localStorage.getItem('access');
-            const response = await axios.post(
-                `${API_URL}/post/${postId}/like/`,
-                {},
-                { headers: {Authorization: `Bearer ${token}`} }
-            );
+            const response = await axiosInstance.post(
+                `/post/${postId}/like/`);
             return { postId, ...response.data };
         } catch (err) {
             return ThunkAPI.rejectWithValue(err.response?.data || 'Ошибка Лайка');
@@ -41,13 +33,9 @@ export const unLikePost = createAsyncThunk(
     'posts/unLikePost',
     async (postId, ThunkAPI) => {
         try {
-            const token = localStorage.getItem('access');
-            const response = await axios.post(
-                `${API_URL}/post/${postId}/unlike/`,
-                {},
-                { headers: { Authorization: `Bearer ${token}` } }
-            );
-            return { post, ...response.data };
+            const response = await axiosInstance.post(
+                `/post/${postId}/unlike/`,);
+            return { postId, ...response.data };
         } catch (err) {
             return ThunkAPI.rejectWithValue(err.response?.data || "ошибка убрать лайк")
         }

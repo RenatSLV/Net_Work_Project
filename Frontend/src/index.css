@@ -3,3 +3,20 @@
 @tailwind utilities;
 
 
+/* глобально (например, в index.css или globals.css) */
+::-webkit-scrollbar {
+  width: 4px; /* ширина полосы прокрутки */
+}
+
+::-webkit-scrollbar-track {
+  background: transparent; /* фон трека */
+}
+
+::-webkit-scrollbar-thumb {
+  border-radius: 8px;
+  background: linear-gradient(180deg, #3b82f6, #8b5cf6); /* градиент */
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, #8c5bf4, #e9489b); /* градиент при наведении */
+}

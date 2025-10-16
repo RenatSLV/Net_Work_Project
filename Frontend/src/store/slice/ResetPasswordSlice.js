@@ -1,10 +1,7 @@
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
-import { retry } from "@reduxjs/toolkit/query";
 import axios from "axios";
-import { activeAnimations } from "framer-motion";
-import { AArrowDownIcon } from "lucide-react";
-import { act } from "react";
 import { data } from "react-router-dom";
+import axiosInstance from '../auth/axiosInstance.js';
 
 
 // Запрос к Django для отправки данных на Email
@@ -13,8 +10,8 @@ export const requestReset = createAsyncThunk(
     async (email, { rejecWithValue }) => {
         console.log('Отправляем на сервер ', email) // проверка
         try{
-            const response = await axios.post('http://127.0.0.1:8000/api/request-password-reset/', { email });
-            console.log('Ответ от сервира ', response,data); // проверка
+            const response = await axiosInstance.post('/request-password-reset/', { email });
+            console.log('Ответ от сервира ', response.data); // проверка
             return response.data;
         } catch (err) {
             console.log('ошибка при запросе ', err.response?.data || err.message);
@@ -29,7 +26,7 @@ export const verifyCode = createAsyncThunk(
     async ( {email, code}, { rejecWithValue }) => {
         console.log('отправляем на сервер ',{ email, code }) // проверка
         try{
-            const response = await axios.post('http://127.0.0.1:8000/api/virify-code/', { email, code });
+            const response = await axiosInstance.post('/virify-code/', { email, code });
             return response.data;
         } catch (err) {
             return rejecWithValue(err.response?.data || 'Ошибка проверки кода');
@@ -42,7 +39,7 @@ export const changePassword = createAsyncThunk(
     'resetPassword/changePassword',
     async ({ email, code, new_password }, { rejecWithValue }) => {
         try {
-            const response = await axios.post('http://127.0.0.1:8000/api/reset-password/', { email, code, new_password });
+            const response = await axiosInstance.post('/reset-password/', { email, code, new_password });
             return response.data;
         } catch (err) {
             return rejecWithValue(err.response?.data || 'Ошибка изминение пароля');

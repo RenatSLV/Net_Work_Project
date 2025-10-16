@@ -51,7 +51,7 @@ export const fetchUser = createAsyncThunk(
       const response = await axios.get(`${API_URL}/profile/me/`, {
         headers: { Authorization: `Bearer ${token}` }
       });
-      return response.data;
+      return response.data.user;
     } catch (error) {
       return thunkAPI.rejectWithValue(error.response?.data || 'Ошибка загрузки профиля');
     }
@@ -66,6 +66,7 @@ const authSlice = createSlice({
     refresh: localStorage.getItem('refresh') || null,
     loading: false,
     error: null,
+    isAuthenticated: !!localStorage.getItem('access'),
   },
   reducers: {
     logOut(state) {
@@ -107,17 +108,14 @@ const authSlice = createSlice({
       })
 
       // Профиль
-      .addCase(fetchUser.pending, (state) => {
-        state.loading = true;
-        state.error = null;
-      })
       .addCase(fetchUser.fulfilled, (state, action) => {
         state.loading = false;
         state.user = action.payload;
+        state.isAuthenticated = true;
       })
-      .addCase(fetchUser.rejected, (state, action) => {
+      .addCase(fetchUser.rejected, (state) => {
         state.loading = false;
-        state.error = action.payload;
+        state.isAuthenticated = false;
       });
   },
 });

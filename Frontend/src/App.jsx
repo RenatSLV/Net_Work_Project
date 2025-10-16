@@ -1,8 +1,10 @@
 import React from "react";
 import './App.css'
 import { Routes, Route } from "react-router-dom";
-import { useSelector } from "react-redux";
+import { useEffect } from "react";
 import PrivateRoute from "./routers/PrivateRoute";
+import { useDispatch, useSelector } from "react-redux";
+import { fetchUser } from "./store/auth/authSlice";
 
 // Страницы
 import AuthPage from "./page/Auth/AuthPage";
@@ -14,6 +16,16 @@ import Profile from "./page/Profile";
 
 
 function App() {
+
+  const dispatch = useDispatch();
+  const { isAuthenticated } = useSelector((state) => state.auth);
+
+  useEffect(() => {
+    if (localStorage.getItem('access')) {
+      dispatch(fetchUser());
+    }
+  }, [dispatch]);
+
   return (
     <Routes>
       {/* Публичный маршрут */}
@@ -23,10 +35,12 @@ function App() {
       <Route path="/change-password" element={<ChangePassword />} />
 
       {/* Приватный маршрут */}
-      <Route element={<PrivateRoute />}>
-        <Route path="/" element={<Home />}></Route>
-        <Route path="/profile/me" element={<Profile />}></Route>
-      </Route>
+      {isAuthenticated && (
+        <Route element={<PrivateRoute />}>
+          <Route path="/" element={<Home />}></Route>
+          <Route path="/profile/me" element={<Profile />}></Route>
+        </Route>
+      )}
     </Routes>
   );
 }
