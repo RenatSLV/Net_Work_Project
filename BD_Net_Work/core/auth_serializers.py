@@ -29,3 +29,4 @@ class LoginSerializer(TokenObtainPairSerializer):
             }
         }
         return data
+    
