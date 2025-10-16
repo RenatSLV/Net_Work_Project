@@ -1,8 +1,14 @@
 from django.contrib import admin
-from core.models import Profile, Post, Comment, Follow, Message
+from core.models import Profile, Post, Comment, Follow, Message, Video, Favorite
 
 # admin
 # 123
+class AdminVideo(admin.ModelAdmin):
+    list_display = ('user', 'title', 'description', 'file', 'created_at',)
+    
+class AdminFavorite(admin.ModelAdmin):
+    list_display = ('user', 'post', 'video', 'created_at')
+
 
 class AdminProfile(admin.ModelAdmin):
     list_display = ('user', 'avatar', 'bio', 'location', 'birthday', 'accepted_privacy_policy')
@@ -36,4 +42,6 @@ admin.site.register(Post, AdminPost)
 admin.site.register(Comment, AdminComment)
 admin.site.register(Follow, AdminFollow)
 admin.site.register(Message, AdminMessage)
+admin.site.register(Video, AdminVideo)
+admin.site.register(Favorite, AdminFavorite)
 
