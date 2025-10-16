@@ -5,6 +5,7 @@ from django.shortcuts import render, get_object_or_404
 from django.contrib.auth.models import User
 from django.utils.timezone import now
 from django.core.mail import send_mail
+from django.core.exceptions import ObjectDoesNotExist
 
 from rest_framework import generics
 from rest_framework.permissions import IsAuthenticated, AllowAny
@@ -13,13 +14,15 @@ from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.views import APIView
 from rest_framework.response import Response
+from rest_framework.parsers import MultiPartParser, FormParser
 
-from core.models import Profile, Post, Comment, Follow, Message
+from core.models import Profile, Post, Comment, Follow, Message, Video, Favorite
 from core.serializers import (
     ProfileSerializer, PostSerializer, CommentSerializer, 
-    FollowSerializer, MessageSerializer
+    FollowSerializer, MessageSerializer, VideoSerializer, FavoriteSerializer
 )
 from core.models import PasswordResetCode
+from core.permissions import IsAuthorOrReadOnly
 
 
 class RegisterSerializer(ModelSerializer):
@@ -52,32 +55,41 @@ class ProfileViewSet(viewsets.ModelViewSet):
     queryset = Profile.objects.all()
     serializer_class = ProfileSerializer
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+    parser_classes = [MultiPartParser, FormParser]
 
-    @action(detail=False, methods=['get'], permission_classes=[IsAuthenticated])
+    @action(detail=False, methods=['get'], permission_classes=[permissions.IsAuthenticated])
     def me(self, request):
         """Получить свой профиль"""
-        profile = request.user.profile
-        serializer = self.get_serializer(profile)
-        return Response(serializer.data)
-    
+        try:
+            profile = request.user.profile
+            serializer = self.get_serializer(profile)
+            return Response(serializer.data)
+        except ObjectDoesNotExist:
+            # Если профиля нет — возвращаем None или пустой словарь
+            return Response(None, status=status.HTTP_200_OK)
+
     @action(detail=False, methods=['post'])
     def create_profile(self, request):
-        """Создания Профеля для пользователя"""
-        serializer = self.get_serializer(data=request.data)
-        if serializer.is_valid():
-            serializer.save(user = request.user)
-            return Response(serializer.data, status=status.HTTP_201_CREATEDT)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-    
-    @action(detail=False, methods=['put', 'patch'])
-    def update_profile(self, request):
-        """обновление профеля пользователя"""
+        """Создание профиля для пользователя"""
         serializer = self.get_serializer(data=request.data)
         if serializer.is_valid():
             serializer.save(user=request.user)
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    @action(detail=False, methods=['put', 'patch'])
+    def update_profile(self, request):
+        """Обновление профиля пользователя"""
+        try:
+            profile = self.get_queryset().get(user=request.user)
+        except ObjectDoesNotExist:
+            return Response({"detail": "Профиль не найден"}, status=status.HTTP_404_NOT_FOUND)
+        
+        serializer = self.get_serializer(profile, data=request.data, partial=True)
+        if serializer.is_valid():
+            serializer.save()
             return Response(serializer.data, status=status.HTTP_200_OK)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-        
 
 # --- Посты ---
 class PostViewSet(viewsets.ModelViewSet):
@@ -111,7 +123,12 @@ class PostViewSet(viewsets.ModelViewSet):
 class CommentViewSet(viewsets.ModelViewSet):
     queryset = Comment.objects.all().order_by('-created_at')
     serializer_class = CommentSerializer
-    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+    permission_classes = [IsAuthorOrReadOnly]
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        context.update({'request': self.request})
+        return context
 
     def perform_create(self, serializer):
         serializer.save(author=self.request.user)
@@ -127,6 +144,14 @@ class CommentViewSet(viewsets.ModelViewSet):
         comment = self.get_object()
         comment.likes.remove(request.user)
         return Response({"status": "unliked"})
+
+    @action(detail=False, methods=['get'])
+    def post_comments(self, request):
+        """Комментарии конкретного поста"""
+        post_id = request.query_params.get('post_id')
+        comments = Comment.objects.filter(post_id=post_id).order_by('-created_at')
+        serializer = self.get_serializer(comments, many=True)
+        return Response(serializer.data)
 
 # --- Подписки ---
 class FollowViewSet(viewsets.ModelViewSet):
@@ -268,4 +293,85 @@ class ResetPasswordView(APIView):
         
         return Response({'message': "пароль успешно  изминен"})
     
- 
+
+class VideoViewSet(viewsets.ModelViewSet):
+    queryset = Video.objects.all().order_by('-created_at')
+    serializer_class = VideoSerializer
+    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def perform_create(self, serializer):
+        serializer.save(user=self.request.user)
+
+    @action(detail=True, methods=['post'])
+    def like(self, request, pk=None):
+        """Лайкнуть видео"""
+        video = self.get_object()
+        video.likes.add(request.user)
+        return Response({'status': 'liked'})
+
+    @action(detail=True, methods=['post'])
+    def unlike(self, request, pk=None):
+        """Убрать лайк"""
+        video = self.get_object()
+        video.likes.remove(request.user)
+        return Response({'status': 'unliked'})
+
+    @action(detail=False, methods=['get'])
+    def my_videos(self, request):
+        """Мои видео"""
+        videos = Video.objects.filter(user=request.user)
+        serializer = self.get_serializer(videos, many=True)
+        return Response(serializer.data)
+    
+    
+# --- Избранное ---
+class FavoriteViewSet(viewsets.ModelViewSet):
+    queryset = Favorite.objects.all().order_by('-created_at')
+    serializer_class = FavoriteSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        """Показываем только избранное текущего пользователя"""
+        return Favorite.objects.filter(user=self.request.user)
+
+    @action(detail=False, methods=['post'])
+    def add(self, request):
+        """Добавить пост или видео в избранное"""
+        post_id = request.data.get('post_id')
+        video_id = request.data.get('video_id')
+
+        if not post_id and not video_id:
+            return Response({'error': 'Укажите post_id или video_id'}, status=400)
+
+        favorite, created = Favorite.objects.get_or_create(
+            user=request.user,
+            post_id=post_id,
+            video_id=video_id
+        )
+        if not created:
+            return Response({'status': 'уже в избранном'})
+        return Response({'status': 'добавлено в избранное'})
+
+    @action(detail=False, methods=['post'])
+    def remove(self, request):
+        """Удалить пост или видео из избранного"""
+        post_id = request.data.get('post_id')
+        video_id = request.data.get('video_id')
+
+        favorite = Favorite.objects.filter(
+            user=request.user,
+            post_id=post_id,
+            video_id=video_id
+        )
+        if favorite.exists():
+            favorite.delete()
+            return Response({'status': 'удалено из избранного'})
+        return Response({'status': 'не найдено в избранном'})
+
+    @action(detail=False, methods=['get'])
+    def my_favorites(self, request):
+        """Посмотреть избранное"""
+        favorites = Favorite.objects.filter(user=request.user)
+        serializer = self.get_serializer(favorites, many=True)
+        return Response(serializer.data)
