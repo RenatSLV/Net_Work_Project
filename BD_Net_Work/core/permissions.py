@@ -10,3 +10,8 @@ class isOwnerOrReadOnky(BasePermission):
             return True
         return obj.author == request.user or getattr(obj, 'follower', None) == request.user or getattr(obj, 'sendere', None) == request.user
     
+
+class IsAuthorOrReadOnly(BasePermission):
+    def has_object_permission(self, request, view, obj):
+        # Только автор может изменять/удалять
+        return obj.author == request.user or request.method in ['GET', 'HEAD', 'OPTIONS']
